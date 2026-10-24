@@ -1,0 +1,640 @@
+
+package com.kzrewards;
+
+import com.kzdaily.KzDailyAPI;
+import com.kzdaily.KzDailyPlugin;
+import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+public final class KzRewardsCommands implements TabExecutor {
+
+    private static final String ADMIN_PERMISSION = "kzrewards.admin";
+
+    private final KzRewardsPlugin plugin;
+    private final DailyPlaytimeRewards dailyPlaytimeRewards;
+
+    public KzRewardsCommands(
+            KzRewardsPlugin plugin,
+            DailyPlaytimeRewards dailyPlaytimeRewards
+    ) {
+        this.plugin = plugin;
+        this.dailyPlaytimeRewards = dailyPlaytimeRewards;
+    }
+
+    @Override
+    public boolean onCommand(
+            CommandSender sender,
+            Command command,
+            String label,
+            String[] args
+    ) {
+        if (!command.getName().equalsIgnoreCase("kzrewards")) {
+            return false;
+        }
+
+        if (args.length == 0) {
+            return handleHelp(sender);
+        }
+
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "help":
+                return handleHelp(sender);
+
+            case "info":
+                return handleInfo(sender);
+
+            case "version":
+                return handleVersion(sender);
+
+            case "status":
+                return handleStatus(sender);
+
+            case "streak":
+                return handleStreak(sender, args);
+
+            case "refer":
+                return handleRefer(sender, args);    
+
+            case "debugtime":
+                return handleDebugTime(sender, args);
+
+            case "pending":
+                return handlePending(sender);
+
+            default:
+                sender.sendMessage(
+                        "§cUnknown subcommand. Use §f/kzrewards help"
+                );
+                return true;
+        }
+    }
+
+    // --------------------------------------------------
+    // HELP
+    // --------------------------------------------------
+
+    private boolean handleHelp(CommandSender sender) {
+        sender.sendMessage("§8§m--------------------------------");
+        sender.sendMessage("§b§lKzRewards §7» §fCommand Help");
+        sender.sendMessage("");
+        sender.sendMessage("§b/kzrewards help §7- Show this help menu");
+        sender.sendMessage("§b/kzrewards info §7- Plugin information");
+        sender.sendMessage("§b/kzrewards version §7- Show plugin version");
+        sender.sendMessage("§b/kzrewards status §7- Show reward system status");
+        sender.sendMessage("§b/kzrewards streak §7- View your streak");
+        sender.sendMessage("§b/kzrewards refer [player] §7- View qualified referrals");
+
+        if (sender.hasPermission(ADMIN_PERMISSION)) {
+            sender.sendMessage(
+                    "§b/kzrewards streak <player> §7- Inspect an online player's streak"
+            );
+            sender.sendMessage(
+                    "§b/kzrewards debugtime <player> <yyyy-mm-dd>"
+            );
+            sender.sendMessage(
+                    "§7  Inspect eligible playtime for a date"
+            );
+            sender.sendMessage(
+                    "§b/kzrewards pending §7- Inspect pending reward claims"
+            );
+        }
+
+        sender.sendMessage("§8§m--------------------------------");
+        return true;
+    }
+
+    // --------------------------------------------------
+    // INFO
+    // --------------------------------------------------
+
+    private boolean handleInfo(CommandSender sender) {
+        sender.sendMessage("§8§m--------------------------------");
+        sender.sendMessage("§b§lKzRewards §7» §fPlugin Information");
+        sender.sendMessage("");
+        sender.sendMessage("§7Purpose: §fDaily playtime streak rewards");
+        sender.sendMessage(
+                "§7Daily requirement: §b"
+                        + getDailyRequirementMinutes() + " minutes"
+        );
+        sender.sendMessage(
+                "§7Reward target: §b"
+                        + dailyPlaytimeRewards.getRewardTarget()
+                        + " qualifying days"
+        );
+        sender.sendMessage("§7Playtime provider: §fKzDaily");
+
+        String rewardCommand = plugin.getConfig().getString(
+                "rewards.seasonal-key.command",
+                "Not configured"
+        );
+
+        sender.sendMessage("§7Reward command: §f" + rewardCommand);
+        sender.sendMessage("§8§m--------------------------------");
+        return true;
+    }
+
+    // --------------------------------------------------
+    // VERSION
+    // --------------------------------------------------
+
+    private boolean handleVersion(CommandSender sender) {
+        sender.sendMessage(
+                "§bKzRewards §7version §f"
+                        + plugin.getDescription().getVersion()
+        );
+        sender.sendMessage(
+                "§7Server platform: §f" + Bukkit.getName()
+        );
+        return true;
+    }
+
+    // --------------------------------------------------
+    // STATUS
+    // --------------------------------------------------
+
+    private boolean handleStatus(CommandSender sender) {
+        sender.sendMessage("§8§m--------------------------------");
+        sender.sendMessage("§b§lKzRewards §7» §fSystem Status");
+        sender.sendMessage("§7Status: §aEnabled");
+        sender.sendMessage(
+                "§7Daily requirement: §b"
+                        + getDailyRequirementMinutes()
+                        + " minutes of eligible active playtime"
+        );
+        sender.sendMessage(
+                "§7Streak reward: §b"
+                        + dailyPlaytimeRewards.getRewardTarget()
+                        + " consecutive qualifying days"
+        );
+        sender.sendMessage("§8§m--------------------------------");
+        return true;
+    }
+
+    // --------------------------------------------------
+    // STREAK
+    // --------------------------------------------------
+
+    private boolean handleStreak(CommandSender sender, String[] args) {
+        Player target;
+
+        if (args.length == 1) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(
+                        "§cConsole usage: /kzrewards streak <player>"
+                );
+                return true;
+            }
+
+            target = player;
+        } else if (args.length == 2) {
+            if (!sender.hasPermission(ADMIN_PERMISSION)) {
+                sender.sendMessage(
+                        "§cYou don't have permission to inspect another player's streak."
+                );
+                return true;
+            }
+
+            target = Bukkit.getPlayerExact(args[1]);
+
+            if (target == null) {
+                sender.sendMessage(
+                        "§cThat player must be online to inspect their streak."
+                );
+                return true;
+            }
+        } else {
+            sender.sendMessage(
+                    "§cUsage: /kzrewards streak [player]"
+            );
+            return true;
+        }
+
+        UUID uuid = target.getUniqueId();
+
+        int currentStreak =
+                dailyPlaytimeRewards.getCurrentStreakIncludingToday(uuid);
+
+        int longest = dailyPlaytimeRewards.getLongestStreak(uuid);
+        int targetDays = dailyPlaytimeRewards.getRewardTarget();
+
+        LocalDate lastQualified =
+                dailyPlaytimeRewards.getLastQualifiedDate(uuid);
+
+        sender.sendMessage("§8§m--------------------------------");
+        sender.sendMessage("§6§lLogin Streak §8» §f" + target.getName());
+        sender.sendMessage(
+                "§7Current streak: §6§l" + currentStreak + " §7days"
+        );
+        sender.sendMessage(
+                "§7Reward progress: §e" + currentStreak
+                        + "§7/§e" + targetDays + " §7days"
+        );
+        sender.sendMessage(
+                "§7Longest streak: §f" + longest + " days"
+        );
+        sender.sendMessage(
+                "§7Last qualified: §f"
+                        + (lastQualified == null
+                        ? "No qualifying day recorded"
+                        : lastQualified)
+        );
+        sender.sendMessage(
+                "§7Next reward in: §e"
+                        + Math.max(0, targetDays - currentStreak)
+                        + " §7qualifying day(s)"
+        );
+        sender.sendMessage("§8§m--------------------------------");
+        return true;
+    }
+    // --------------------------------------------------
+// REFERRALS
+// --------------------------------------------------
+
+private boolean handleRefer(CommandSender sender, String[] args) {
+    if (args.length > 2) {
+        sender.sendMessage("§cUsage: /kzrewards refer [player]");
+        return true;
+    }
+
+    org.bukkit.OfflinePlayer target;
+
+    if (args.length == 1) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(
+                    "§cConsole usage: /kzrewards refer <player>"
+            );
+            return true;
+        }
+
+        target = player;
+    } else {
+        String targetName = args[1];
+
+        Player online = Bukkit.getPlayerExact(targetName);
+
+        if (online != null) {
+            target = online;
+        } else {
+            target = Bukkit.getOfflinePlayer(targetName);
+        }
+    }
+
+    Plugin placeholderPlugin =
+            Bukkit.getPluginManager().getPlugin("PlaceholderAPI");
+
+    if (placeholderPlugin == null || !placeholderPlugin.isEnabled()) {
+        sender.sendMessage(
+                "§cPlaceholderAPI is unavailable, so referral counts "
+                        + "cannot be retrieved."
+        );
+        return true;
+    }
+
+    try {
+        Class<?> placeholderAPI = Class.forName(
+                "me.clip.placeholderapi.PlaceholderAPI"
+        );
+
+        java.lang.reflect.Method method = placeholderAPI.getMethod(
+                "setPlaceholders",
+                org.bukkit.OfflinePlayer.class,
+                String.class
+        );
+
+        String result = (String) method.invoke(
+                null,
+                target,
+                "%vouch_referrals%"
+        );
+
+        if (result == null
+                || result.isBlank()
+                || result.equalsIgnoreCase("%vouch_referrals%")) {
+            sender.sendMessage(
+                    "§cThe RallyRefer referral placeholder is unavailable."
+            );
+            return true;
+        }
+
+        int referrals;
+
+        try {
+            referrals = Integer.parseInt(result.trim());
+        } catch (NumberFormatException exception) {
+            sender.sendMessage(
+                    "§cCould not read the referral count. Returned value: "
+                            + result
+            );
+            return true;
+        }
+
+        int required = Math.max(
+                1,
+                plugin.getConfig().getInt(
+                        "referrals.required-qualified-referrals",
+                        10
+                )
+        );
+
+        String targetName = target.getName();
+
+        if (targetName == null || targetName.isBlank()) {
+            targetName = args.length > 1 ? args[1] : "You";
+        }
+
+        sender.sendMessage("§8§m--------------------------------");
+        sender.sendMessage("§b§lKzRewards §7» §fReferral Progress");
+        sender.sendMessage("§7Player: §f" + targetName);
+        sender.sendMessage(
+                "§7Qualified referrals: §b" + referrals
+                        + "§7/§b" + required
+        );
+        sender.sendMessage(
+                referrals >= required
+                        ? "§aMilestone reached!"
+                        : "§7More referrals needed: §e"
+                                + (required - referrals)
+        );
+        sender.sendMessage("§8§m--------------------------------");
+
+    } catch (ReflectiveOperationException exception) {
+        plugin.getLogger().warning(
+                "Could not retrieve referral count from PlaceholderAPI: "
+                        + exception.getMessage()
+        );
+
+        sender.sendMessage(
+                "§cUnable to retrieve referrals. Check the server console."
+        );
+    }
+
+    return true;
+}
+    // --------------------------------------------------
+    // PENDING REWARD CLAIMS
+    // --------------------------------------------------
+
+    private boolean handlePending(CommandSender sender) {
+        if (!sender.hasPermission(ADMIN_PERMISSION)) {
+            sender.sendMessage(
+                    "§cYou don't have permission to use this command."
+            );
+            return true;
+        }
+
+        List<DailyPlaytimeRewards.PendingClaim> claims =
+                dailyPlaytimeRewards.getPendingClaims();
+
+        sender.sendMessage("§8§m--------------------------------");
+        sender.sendMessage("§b§lKzRewards §7» §fPending Reward Claims");
+
+        if (claims.isEmpty()) {
+            sender.sendMessage("§aNo pending reward claims.");
+            sender.sendMessage("§8§m--------------------------------");
+            return true;
+        }
+
+        sender.sendMessage("§7Pending claims: §e" + claims.size());
+
+        for (DailyPlaytimeRewards.PendingClaim claim : claims) {
+            sender.sendMessage(
+                    "§f" + claim.getPlayerName()
+                            + " §8(" + claim.getUuid() + ")"
+            );
+            sender.sendMessage(
+                    "  §7Reward ID: §f" + claim.getRewardId()
+            );
+            sender.sendMessage(
+                    "  §7Attempt recorded: "
+                            + (claim.wasAttempted()
+                            ? "§eYes — manual review required"
+                            : "§aNo")
+            );
+        }
+
+        sender.sendMessage("§8§m--------------------------------");
+        sender.sendMessage(
+                "§7Check the reward provider before resolving a claim."
+        );
+        return true;
+    }
+
+    // --------------------------------------------------
+    // DEBUG TIME
+    // --------------------------------------------------
+
+    private boolean handleDebugTime(
+            CommandSender sender,
+            String[] args
+    ) {
+        if (!sender.hasPermission(ADMIN_PERMISSION)) {
+            sender.sendMessage(
+                    "§cYou don't have permission to use this command."
+            );
+            return true;
+        }
+
+        if (args.length != 3) {
+            sender.sendMessage(
+                    "§cUsage: /kzrewards debugtime <player> <yyyy-mm-dd>"
+            );
+            return true;
+        }
+
+        Plugin dependency =
+                Bukkit.getPluginManager().getPlugin("KzDaily");
+
+        if (!(dependency instanceof KzDailyPlugin dailyPlugin)
+                || dailyPlugin.getApi() == null) {
+            sender.sendMessage("§cKzDaily or its API is unavailable.");
+            return true;
+        }
+
+        KzDailyAPI api = dailyPlugin.getApi();
+
+        LocalDate date;
+
+        try {
+            date = LocalDate.parse(args[2]);
+        } catch (DateTimeParseException exception) {
+            sender.sendMessage(
+                    "§cInvalid date. Use yyyy-mm-dd, for example 2026-10-22."
+            );
+            return true;
+        }
+
+        UUID playerId = findTrackedPlayer(api, args[1]);
+
+        if (playerId == null) {
+            sender.sendMessage(
+                    "§cNo player named '" + args[1]
+                            + "' was found in KzDaily's tracked records."
+            );
+            return true;
+        }
+
+        long seconds = api.getEligibleSeconds(playerId, date);
+        long requiredSeconds = api.getRequiredDailySeconds();
+
+        sender.sendMessage("§8§m--------------------------------");
+        sender.sendMessage("§b§lKzDaily Playtime Diagnostic");
+        sender.sendMessage(
+                "§7Player: §f" + api.getLastKnownName(playerId)
+        );
+        sender.sendMessage("§7Date: §f" + date);
+        sender.sendMessage(
+                "§7Eligible time: §f" + seconds
+                        + " seconds (" + formatTime(seconds) + ")"
+        );
+        sender.sendMessage(
+                "§7Required: §f" + requiredSeconds
+                        + " seconds (" + formatTime(requiredSeconds) + ")"
+        );
+        sender.sendMessage(
+                seconds >= requiredSeconds
+                        ? "§aDaily requirement: QUALIFIED"
+                        : "§cDaily requirement: NOT QUALIFIED"
+        );
+        sender.sendMessage("§8§m--------------------------------");
+        return true;
+    }
+
+    // --------------------------------------------------
+    // TAB COMPLETION
+    // --------------------------------------------------
+
+    @Override
+    public List<String> onTabComplete(
+            CommandSender sender,
+            Command command,
+            String alias,
+            String[] args
+    ) {
+        if (!command.getName().equalsIgnoreCase("kzrewards")) {
+            return List.of();
+        }
+
+        List<String> suggestions = new ArrayList<>();
+
+        if (args.length == 1) {
+            suggestions.add("help");
+            suggestions.add("info");
+            suggestions.add("version");
+            suggestions.add("status");
+            suggestions.add("streak");
+            suggestions.add("refer");
+
+            if (sender.hasPermission(ADMIN_PERMISSION)) {
+                suggestions.add("debugtime");
+                suggestions.add("pending");
+            }
+
+            return filterPrefix(suggestions, args[0]);
+        }
+
+        if (args.length == 2
+                && args[0].equalsIgnoreCase("streak")
+                && sender.hasPermission(ADMIN_PERMISSION)) {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                suggestions.add(player.getName());
+            }
+
+            return filterPrefix(suggestions, args[1]);
+        }
+
+        if (args.length == 2
+        && args[0].equalsIgnoreCase("refer")) {
+    for (Player player : Bukkit.getOnlinePlayers()) {
+        suggestions.add(player.getName());
+    }
+
+    return filterPrefix(suggestions, args[1]);
+}
+
+        if (args.length == 2
+                && args[0].equalsIgnoreCase("debugtime")
+                && sender.hasPermission(ADMIN_PERMISSION)) {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                suggestions.add(player.getName());
+            }
+
+            return filterPrefix(suggestions, args[1]);
+        }
+
+        if (args.length == 3
+                && args[0].equalsIgnoreCase("debugtime")
+                && sender.hasPermission(ADMIN_PERMISSION)) {
+            suggestions.add(LocalDate.now().toString());
+            return filterPrefix(suggestions, args[2]);
+        }
+
+        return List.of();
+    }
+
+    // --------------------------------------------------
+    // HELPERS
+    // --------------------------------------------------
+
+    private UUID findTrackedPlayer(KzDailyAPI api, String playerName) {
+        Player onlinePlayer = Bukkit.getPlayerExact(playerName);
+
+        if (onlinePlayer != null) {
+            return onlinePlayer.getUniqueId();
+        }
+
+        for (UUID uuid : api.getTrackedPlayers()) {
+            String knownName = api.getLastKnownName(uuid);
+
+            if (knownName != null
+                    && knownName.equalsIgnoreCase(playerName)) {
+                return uuid;
+            }
+        }
+
+        return null;
+    }
+
+    private int getDailyRequirementMinutes() {
+        return plugin.getConfig().getInt(
+                "login-streak.required-active-minutes-per-day",
+                10
+        );
+    }
+
+    private String formatTime(long seconds) {
+        long hours = seconds / 3600;
+        long minutes = (seconds % 3600) / 60;
+        long remainingSeconds = seconds % 60;
+
+        if (hours > 0) {
+            return hours + "h " + minutes + "m "
+                    + remainingSeconds + "s";
+        }
+
+        return minutes + "m " + remainingSeconds + "s";
+    }
+
+    private List<String> filterPrefix(
+            List<String> options,
+            String input
+    ) {
+        String prefix = input.toLowerCase(Locale.ROOT);
+
+        return options.stream()
+                .filter(option ->
+                        option.toLowerCase(Locale.ROOT).startsWith(prefix))
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+    }
+}

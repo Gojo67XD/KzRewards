@@ -1,0 +1,12 @@
+
+login-streak:
+  required-active-minutes-per-day: 10
+  reward-streak-days: 30
+
+referrals:
+  required-qualified-referrals: 10
+  reward-command: "pcrates giveKey seasonal {player} 1"
+
+rewards:
+  seasonal-key:
+    command: "pcrates giveKey seasonal {player} 1"

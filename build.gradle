@@ -1,0 +1,30 @@
+
+plugins {
+    id 'java'
+}
+
+group = 'com.kzrewards'
+version = '1.0.0'
+
+repositories {
+    maven {
+        name = 'papermc'
+        url = 'https://repo.papermc.io/repository/maven-public/'
+    }
+}
+
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:26.3.build.+'
+    compileOnly files('libs/PlaytimeTracker.jar')
+    compileOnly files('../KzDaily/build/libs/KzDaily-1.0.0.jar')
+    compileOnly files('../Rally-Kz/RallyRefer-build/target/RallyRefer-1.1.0-26.2.jar')
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
