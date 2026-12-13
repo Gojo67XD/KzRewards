@@ -9,6 +9,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.time.LocalDate;
 import java.util.UUID;
+import org.bukkit.ChatColor;
+import org.bukkit.entity.Player;
 
 public final class RewardService {
 
@@ -127,10 +129,15 @@ public final class RewardService {
             return false;
         }
 
-        /*
-         * The dispatcher accepted the command. Reset the streak, but retain
-         * the pending claim until the reset has been saved successfully.
+         /*
+         * The dispatcher accepted the command.
+         * Record the seasonal key and reset the streak.
          */
+        notifyStreakReward(uuid);
+        player.setStreakSeasonalKeys(
+                player.getStreakSeasonalKeys() + 1
+        );
+
         player.setCurrentStreak(0);
 
         if (!storage.save(rewardsData)) {
@@ -178,4 +185,34 @@ public final class RewardService {
 
         return true;
     }
+
+    private void notifyStreakReward(UUID uuid) {
+
+    if (!plugin.getConfig().getBoolean("notifications.streak-reward.enabled", true)) {
+        return;
+    }
+
+    String message = plugin.getConfig().getString(
+            "notifications.streak-reward.message",
+            "&6&lStreak Reward! &7You've received &e1 Seasonal Key!"
+    );
+
+    if (message == null || message.isBlank()) {
+        return;
+    }
+
+    Player player = plugin.getServer().getPlayer(uuid);
+
+    if (player == null || !player.isOnline()) {
+        return;
+    }
+
+    String formattedMessage = ChatColor.translateAlternateColorCodes('&', message);
+
+    player.getScheduler().run(
+            plugin,
+            task -> player.sendMessage(formattedMessage),
+            () -> {}
+    );
+}
 }

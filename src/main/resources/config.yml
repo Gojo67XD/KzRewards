@@ -10,3 +10,11 @@ referrals:
 rewards:
   seasonal-key:
     command: "pcrates giveKey seasonal {player} 1"
+
+notifications:
+  streak-reward:
+    enabled: true
+    message: "&6&lStreak Reward! &7You've received &e1 Seasonal Key &7for completing your streak!"
+  referral-reward:
+    enabled: true
+    message: "&a&lReferral Reward! &7You've received a Seasonal Key for reaching the referral milestone!"

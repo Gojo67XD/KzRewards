@@ -12,6 +12,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.UUID;
 import java.util.logging.Level;
+import org.bukkit.ChatColor;
+import org.bukkit.entity.Player;
 
 public final class ReferralMilestoneListener implements Listener {
 
@@ -28,6 +30,40 @@ public final class ReferralMilestoneListener implements Listener {
         this.rewardsData = rewardsData;
         this.storage = storage;
     }
+
+    private void notifyReferralReward(UUID uuid) {
+
+    if (!plugin.getConfig().getBoolean(
+            "notifications.referral-reward.enabled",
+            true
+    )) {
+        return;
+    }
+
+    String message = plugin.getConfig().getString(
+            "notifications.referral-reward.message",
+            "&a&lReferral Reward! &7You've received a Seasonal Key!"
+    );
+
+    if (message == null || message.isBlank()) {
+        return;
+    }
+
+    Player player = plugin.getServer().getPlayer(uuid);
+
+    if (player == null || !player.isOnline()) {
+        return;
+    }
+
+    String formattedMessage =
+            ChatColor.translateAlternateColorCodes('&', message);
+
+    player.getScheduler().run(
+            plugin,
+            task -> player.sendMessage(formattedMessage),
+            () -> {}
+    );
+}
 
     @EventHandler
     public void onReferralSuccess(ReferralSuccessEvent event) {
@@ -116,12 +152,30 @@ public final class ReferralMilestoneListener implements Listener {
                     );
                     return;
                 }
+                 
+                // The reward command was accepted. Record the referral key.
+                notifyReferralReward(inviterUuid);
+                player.setReferralSeasonalKeys(
+                        player.getReferralSeasonalKeys() + 1
+                );
+
+                if (!storage.save(rewardsData)) {
+                    plugin.getLogger().severe(
+                            "The referral reward command was accepted for "
+                                    + playerName
+                                    + ", but the referral key counter "
+                                    + "could not be saved. Manual review "
+                                    + "may be required."
+                    );
+                }
 
                 plugin.getLogger().info(
                         "Referral milestone reward command accepted for "
                                 + playerName + " at "
                                 + event.getTotalReferrals()
-                                + " qualified referrals."
+                                + " qualified referrals. Total referral "
+                                + "seasonal keys: "
+                                + player.getReferralSeasonalKeys()
                 );
             } catch (RuntimeException exception) {
                 plugin.getLogger().log(

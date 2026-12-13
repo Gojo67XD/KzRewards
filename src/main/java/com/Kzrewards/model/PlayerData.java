@@ -13,6 +13,8 @@ public final class PlayerData {
     private String pendingRewardId;
     private boolean rewardAttempted;
     private boolean referralMilestoneClaimed;
+    private int streakSeasonalKeys;
+    private int referralSeasonalKeys;
 
     public PlayerData() {
     }
@@ -78,5 +80,21 @@ public final class PlayerData {
 
 public void setReferralMilestoneClaimed(boolean referralMilestoneClaimed) {
     this.referralMilestoneClaimed = referralMilestoneClaimed;
+}
+
+public int getStreakSeasonalKeys() {
+    return streakSeasonalKeys;
+}
+
+public void setStreakSeasonalKeys(int streakSeasonalKeys) {
+    this.streakSeasonalKeys = Math.max(0, streakSeasonalKeys);
+}
+
+public int getReferralSeasonalKeys() {
+    return referralSeasonalKeys;
+}
+
+public void setReferralSeasonalKeys(int referralSeasonalKeys) {
+    this.referralSeasonalKeys = Math.max(0, referralSeasonalKeys);
 }
 }

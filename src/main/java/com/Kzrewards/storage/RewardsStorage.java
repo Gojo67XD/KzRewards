@@ -176,6 +176,13 @@ public final class RewardsStorage {
                 player.setReferralMilestoneClaimed(
         playerSection.getBoolean("referral-milestone-claimed", false)
 );
+                player.setStreakSeasonalKeys(
+    playerSection.getInt("streak-seasonal-keys", 0)
+);
+
+player.setReferralSeasonalKeys(
+    playerSection.getInt("referral-seasonal-keys", 0)
+);
 
                 rewardsData.getPlayers().put(uuid, player);
             }
@@ -275,6 +282,9 @@ public final class RewardsStorage {
         path + ".referral-milestone-claimed",
         player.isReferralMilestoneClaimed()
 );
+
+data.set(path + ".streak-seasonal-keys", player.getStreakSeasonalKeys());
+data.set(path + ".referral-seasonal-keys", player.getReferralSeasonalKeys());
         }
 
         File temporaryFile = new File(

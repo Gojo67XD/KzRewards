@@ -4,6 +4,7 @@ package com.kzrewards;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
+import com.kzrewards.placeholder.KzRewardsExpansion;
 
 public final class KzRewardsPlugin extends JavaPlugin {
 
@@ -17,6 +18,13 @@ public final class KzRewardsPlugin extends JavaPlugin {
         // Start the daily playtime reward system.
         dailyPlaytimeRewards = new DailyPlaytimeRewards(this);
         dailyPlaytimeRewards.start();
+
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+    new KzRewardsExpansion(this, dailyPlaytimeRewards).register();
+    getLogger().info("KzRewards PlaceholderAPI expansion registered.");
+} else {
+    getLogger().info("PlaceholderAPI not found. Placeholders are disabled.");
+}
 
         // Register the referral milestone listener if RallyRefer is installed.
         if (getServer().getPluginManager().getPlugin("RallyRefer") != null) {

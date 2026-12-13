@@ -194,6 +194,16 @@ dataLoaded = true;
         return player == null ? 0 : player.getLongestStreak();
     }
 
+    public int getStreakSeasonalKeys(UUID uuid) {
+    PlayerData player = players.get(uuid);
+    return player == null ? 0 : player.getStreakSeasonalKeys();
+}
+
+public int getReferralSeasonalKeys(UUID uuid) {
+    PlayerData player = players.get(uuid);
+    return player == null ? 0 : player.getReferralSeasonalKeys();
+}
+
     public LocalDate getLastQualifiedDate(UUID uuid) {
         PlayerData player = players.get(uuid);
         return player == null ? null : player.getLastQualifiedDate();
